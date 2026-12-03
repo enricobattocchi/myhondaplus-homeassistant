@@ -54,6 +54,15 @@
   },
   "entity": {
     "binary_sensor": {
+      "climate_active": {
+        "name": "Climatización activa"
+      },
+      "climate_defrost": {
+        "name": "Desxeo da climatización"
+      },
+      "doors_locked": {
+        "name": "Portas bloqueadas"
+      },
       "doors_open": {
         "name": "Portas"
       },
@@ -97,6 +106,9 @@
       },
       "charge_limit_home": {
         "name": "Límite de carga (casa)"
+      },
+      "climate_temperature": {
+        "name": "Temperatura da climatización"
       }
     },
     "select": {
@@ -145,17 +157,14 @@
           "unknown": "Descoñecido"
         }
       },
-      "climate_active": {
-        "name": "Climatización activa"
-      },
-      "climate_defrost": {
-        "name": "Desxeo da climatización"
-      },
       "climate_duration": {
         "name": "Duración da climatización"
       },
       "climate_schedule": {
         "name": "Programación da climatización"
+      },
+      "climate_target_temp": {
+        "name": "Temperatura obxectivo"
       },
       "climate_temp": {
         "name": "Temperatura da climatización",
@@ -168,9 +177,6 @@
       },
       "distance_this_month": {
         "name": "Distancia deste mes"
-      },
-      "doors_locked": {
-        "name": "Portas pechadas"
       },
       "driving_time_this_month": {
         "name": "Tempo de condución deste mes"
@@ -258,8 +264,17 @@
     }
   },
   "exceptions": {
+    "capability_not_supported": {
+      "message": "Este vehículo non admite a función solicitada."
+    },
     "car_finder_failed": {
       "message": "Fallou a solicitude do localizador do coche: o vehículo non respondeu."
+    },
+    "climate_temperature_out_of_range": {
+      "message": "A temperatura está fóra do intervalo que admite este vehículo."
+    },
+    "climate_temperature_unavailable": {
+      "message": "O vehículo non indica ningunha temperatura obxectivo. Escolle primeiro unha temperatura."
     },
     "command_timeout": {
       "message": "Un comando para {vehicle} esgotou o tempo de espera mentres agardaba a resposta do coche."
