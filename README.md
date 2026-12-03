@@ -108,8 +108,8 @@ Remote commands update the entity state only after the car confirms success. The
 
 ### Sensors
 - **Battery & charging**: Battery level, Range (climate on), Range (climate off), Total range, Charge status, Plug status, Charge mode, Time to full charge
-- **Climate**: Climate temperature (preset vehicles), Target temperature (vehicles with numeric climate control), Climate duration, Cabin temperature, Interior temperature, Climate temp setting, Climate duration setting, Climate defrost setting
-- **Vehicle**: Odometer, Speed, Ignition, Headlights, Parking lights
+- **Climate**: Climate temperature (preset vehicles), Target temperature (vehicles with numeric climate control), Climate duration, Cabin temperature, Interior temperature
+- **Vehicle**: Odometer, Speed, Home / Away, Ignition, Headlights, Parking lights
 - **Other**: Warning lamps, Last updated
 - **Trips**: Trips this month, Distance this month, Driving time this month, Avg consumption this month
 - **Schedules**: Charge schedule (active rules count + full rules in attributes), Climate schedule (active rules count + full rules in attributes)
@@ -128,14 +128,6 @@ Warning lamps expose the complete list of active indicator codes in the `indicat
 - **Hood** — open/closed
 - **Trunk** — open/closed
 - **Lights** — on/off
-
-### Upgrade notes
-
-Climate active, Climate defrost, and Doors locked have moved from `sensor` to `binary_sensor`, with states translated by Home Assistant. Update dashboards, scripts, and automations to use the new `binary_sensor` entity IDs and `on`/`off` states instead of `True`/`False`. For Doors locked, `off` means locked and `on` means unlocked, following Home Assistant's lock binary sensor convention. Check the actual new entity IDs in Home Assistant, especially if you customized the old ones.
-
-The new entities are created automatically when the integration loads. No reauthentication or reconfiguration is needed. After updating references, remove the old, unavailable sensor entities from Home Assistant's entity settings. Historical states remain associated with the old sensor IDs.
-
-Warning lamps now always report a count instead of indicator text or `none`; the entity ID stays the same. Update automations that compare the state to `none` to compare it to `0`. To match a specific indicator, use membership in `state_attr('sensor.your_vehicle_warning_lamps', 'indicators') or []` instead of searching the state text.
 
 ### Device Tracker
 - **Location** — vehicle GPS position, shown on the HA map
@@ -262,6 +254,14 @@ data:
   device: "<vehicle_device_id>"
 ```
 
+## Upgrading to 5.6.0
+
+Climate active, Climate defrost, and Doors locked have moved from `sensor` to `binary_sensor`, with states translated by Home Assistant. Update dashboards, scripts, and automations to use the new `binary_sensor` entity IDs and `on`/`off` states instead of `True`/`False`. For Doors locked, `off` means locked and `on` means unlocked, following Home Assistant's lock binary sensor convention. Check the actual new entity IDs in Home Assistant, especially if you customized the old ones.
+
+The new entities are created automatically when the integration loads. No reauthentication or reconfiguration is needed. After updating references, remove the old, unavailable sensor entities from Home Assistant's entity settings. Historical states remain associated with the old sensor IDs.
+
+Warning lamps now always report a count instead of indicator text or `none`; the entity ID stays the same. Update automations that compare the state to `none` to compare it to `0`. To match a specific indicator, use membership in `state_attr('sensor.your_vehicle_warning_lamps', 'indicators') or []` instead of searching the state text.
+
 ## Troubleshooting
 
 <details>
@@ -280,6 +280,14 @@ Honda locks accounts after several failed login attempts. Wait 15–30 minutes a
 <summary><strong>Entities show "unavailable" after setup</strong></summary>
 
 The first data fetch can take up to a minute. If entities remain unavailable, check the Home Assistant logs under **Settings > System > Logs** and filter for `myhondaplus`. Common causes: expired session (triggers automatic reauth), or Honda's servers returning errors temporarily.
+</details>
+
+<details>
+<summary><strong>Session expired and reauthentication</strong></summary>
+
+When Honda ends the session, Home Assistant asks you to re-authenticate My Honda+. Enter your email and password. If Home Assistant already has a registered device, that's all it needs, and the integration reconnects by itself, without a restart.
+
+If Honda sends a verification email anyway, don't click the button in it: opening the link uses it up. Right-click the button, copy the link address, and paste it in the verification step. Always use the link from the latest email.
 </details>
 
 <details>
