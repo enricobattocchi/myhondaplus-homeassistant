@@ -1367,10 +1367,12 @@ class TestConfigFlowDeviceRegistrationError:
         flow._device_key = MagicMock()
         flow._auth = MagicMock()
 
-        # First call (login) raises device-not-registered
-        # Second call (reset) raises a network error
+        # First call creates the device key
+        # Second call (login) raises device-not-registered
+        # Third call (reset) raises a network error
         flow.hass.async_add_executor_job = AsyncMock(
             side_effect=[
+                MagicMock(),  # device key
                 HondaAuthError(403, "device-authenticator-not-registered"),
                 Exception("ReadTimeout"),
             ]
@@ -1392,6 +1394,7 @@ class TestConfigFlowDeviceRegistrationError:
 
         flow.hass.async_add_executor_job = AsyncMock(
             side_effect=[
+                MagicMock(),  # device key
                 HondaAuthError(403, "device-authenticator-not-registered"),
                 Exception("ReadTimeout"),
             ]

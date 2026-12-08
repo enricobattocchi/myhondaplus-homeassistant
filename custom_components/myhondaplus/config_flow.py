@@ -122,7 +122,8 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_CAR_REFRESH_INTERVAL, DEFAULT_CAR_REFRESH_INTERVAL
             )
 
-            self._device_key = DeviceKey()
+            # Generating a 2048-bit RSA key takes long enough to block the loop.
+            self._device_key = await self.hass.async_add_executor_job(DeviceKey)
             self._auth = HondaAuth(device_key=self._device_key)
 
             try:
@@ -180,7 +181,9 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._email = user_input[CONF_EMAIL]
             self._password = user_input[CONF_PASSWORD]
-            self._device_key = self._stored_device_key()
+            self._device_key = await self.hass.async_add_executor_job(
+                self._stored_device_key
+            )
             self._auth = HondaAuth(device_key=self._device_key)
 
             try:
@@ -240,6 +243,7 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Return the entry's device key, so reauth doesn't need device verification.
 
         Create a new key only when the entry has none or it can't be loaded.
+        Run it in the executor: loading or generating the key blocks.
         """
         pem = self._reauth_entry.data.get(CONF_DEVICE_KEY_PEM) if self._reauth_entry else None
         if pem:
