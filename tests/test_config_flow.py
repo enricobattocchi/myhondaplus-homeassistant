@@ -327,11 +327,19 @@ class TestAsyncStepUser:
 
     @pytest.mark.asyncio
     async def test_device_key_created_in_executor(self, flow):
-        """The RSA key is generated off the event loop."""
-        flow.hass.async_add_executor_job.side_effect = [
-            MOCK_DEVICE_KEY,  # DeviceKey
-            HondaAuthError(401, "invalid-credentials"),
-        ]
+        """The RSA key is generated off the event loop, before the flow stores the input."""
+        seen_during_key_job = []
+        results = iter([MOCK_DEVICE_KEY, HondaAuthError(401, "invalid-credentials")])
+
+        async def executor(func, *args):
+            if not seen_during_key_job:
+                seen_during_key_job.append((flow._email, flow._password))
+            result = next(results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        flow.hass.async_add_executor_job.side_effect = executor
         with (
             patch("custom_components.myhondaplus.config_flow.DeviceKey") as mock_key_cls,
             patch("custom_components.myhondaplus.config_flow.HondaAuth") as mock_auth_cls,
@@ -343,6 +351,12 @@ class TestAsyncStepUser:
         mock_key_cls.assert_not_called()
         first_job = flow.hass.async_add_executor_job.call_args_list[0]
         assert first_job.args == (mock_key_cls,)
+        # A concurrent submission can't swap the credentials during the key job.
+        assert seen_during_key_job == [(None, None)]
+        assert flow.hass.async_add_executor_job.call_args_list[1].args[1:] == (
+            "test@test.com",
+            "pass",
+        )
         mock_auth_cls.assert_called_once_with(device_key=MOCK_DEVICE_KEY)
 
 
@@ -775,10 +789,18 @@ class TestReauthFlow:
         entry.data[CONF_DEVICE_KEY_PEM] = "STORED-PEM"
         reauth_flow.context = {"entry_id": "test_entry"}
         await reauth_flow.async_step_reauth({})
-        reauth_flow.hass.async_add_executor_job.side_effect = [
-            MOCK_DEVICE_KEY,  # _stored_device_key
-            HondaAuthError(401, "invalid-credentials"),
-        ]
+        seen_during_key_job = []
+        results = iter([MOCK_DEVICE_KEY, HondaAuthError(401, "invalid-credentials")])
+
+        async def executor(func, *args):
+            if not seen_during_key_job:
+                seen_during_key_job.append((reauth_flow._email, reauth_flow._password))
+            result = next(results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        reauth_flow.hass.async_add_executor_job.side_effect = executor
         with (
             patch("custom_components.myhondaplus.config_flow.DeviceKey") as mock_key_cls,
             patch("custom_components.myhondaplus.config_flow.HondaAuth") as mock_auth_cls,
@@ -791,6 +813,12 @@ class TestReauthFlow:
         first_job = reauth_flow.hass.async_add_executor_job.call_args_list[0]
         # The PEM is read on the event loop; the job only gets the string.
         assert first_job.args == (reauth_flow._stored_device_key, "STORED-PEM")
+        # A concurrent submission can't swap the credentials during the key job.
+        assert seen_during_key_job == [(None, None)]
+        assert reauth_flow.hass.async_add_executor_job.call_args_list[1].args[1:] == (
+            "test@test.com",
+            "pass",
+        )
         mock_auth_cls.assert_called_once_with(device_key=MOCK_DEVICE_KEY)
 
 
