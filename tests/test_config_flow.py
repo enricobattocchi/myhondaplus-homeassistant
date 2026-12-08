@@ -3,9 +3,13 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.const import CONF_PASSWORD
+from homeassistant.helpers.selector import TextSelector, TextSelectorType
 from pymyhondaplus.api import HondaAuthError
 
 from custom_components.myhondaplus.config_flow import (
+    STEP_REAUTH_SCHEMA,
+    STEP_USER_DATA_SCHEMA,
     MyHondaPlusConfigFlow,
     MyHondaPlusOptionsFlow,
     _reconcile_vehicles,
@@ -903,3 +907,12 @@ class TestReconcileVehicles:
         result = _reconcile_vehicles(existing, api)
         assert result[0][CONF_VEHICLE_NAME] == "New Name"
         assert result[0][CONF_FUEL_TYPE] == "H"
+
+@pytest.mark.parametrize(
+    "schema", [STEP_USER_DATA_SCHEMA, STEP_REAUTH_SCHEMA], ids=["user", "reauth"]
+)
+def test_password_field_is_masked(schema):
+    """The password field uses the password selector, so the form masks it."""
+    validator = next(v for k, v in schema.schema.items() if k == CONF_PASSWORD)
+    assert isinstance(validator, TextSelector)
+    assert validator.config["type"] == TextSelectorType.PASSWORD
