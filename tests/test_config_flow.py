@@ -3,13 +3,14 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.const import CONF_PASSWORD
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.selector import TextSelector, TextSelectorType
 from pymyhondaplus.api import HondaAuthError
 
 from custom_components.myhondaplus.config_flow import (
     STEP_REAUTH_SCHEMA,
     STEP_USER_DATA_SCHEMA,
+    STEP_VERIFY_DATA_SCHEMA,
     MyHondaPlusConfigFlow,
     MyHondaPlusOptionsFlow,
     _reconcile_vehicles,
@@ -978,10 +979,18 @@ class TestReconcileVehicles:
 
 
 @pytest.mark.parametrize(
-    "schema", [STEP_USER_DATA_SCHEMA, STEP_REAUTH_SCHEMA], ids=["user", "reauth"]
+    ("schema", "field", "text_type"),
+    [
+        (STEP_USER_DATA_SCHEMA, CONF_EMAIL, TextSelectorType.EMAIL),
+        (STEP_USER_DATA_SCHEMA, CONF_PASSWORD, TextSelectorType.PASSWORD),
+        (STEP_REAUTH_SCHEMA, CONF_EMAIL, TextSelectorType.EMAIL),
+        (STEP_REAUTH_SCHEMA, CONF_PASSWORD, TextSelectorType.PASSWORD),
+        (STEP_VERIFY_DATA_SCHEMA, "verification_link", TextSelectorType.URL),
+    ],
+    ids=["user-email", "user-password", "reauth-email", "reauth-password", "verify-link"],
 )
-def test_password_field_is_masked(schema):
-    """The password field uses the password selector, so the form masks it."""
-    validator = next(v for k, v in schema.schema.items() if k == CONF_PASSWORD)
+def test_text_fields_use_typed_selectors(schema, field, text_type):
+    """Text fields use typed selectors; the password one masks the input."""
+    validator = next(v for k, v in schema.schema.items() if k == field)
     assert isinstance(validator, TextSelector)
-    assert validator.config["type"] == TextSelectorType.PASSWORD
+    assert validator.config["type"] == text_type

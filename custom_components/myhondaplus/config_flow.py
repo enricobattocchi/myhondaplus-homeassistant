@@ -30,11 +30,13 @@ from .const import (
 )
 from .entry_options import get_entry_value
 
+EMAIL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL))
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+URL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_EMAIL): str,
+        vol.Required(CONF_EMAIL): EMAIL_SELECTOR,
         vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
         vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): int,
         vol.Optional(
@@ -45,13 +47,13 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 
 STEP_VERIFY_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required("verification_link"): str,
+        vol.Required("verification_link"): URL_SELECTOR,
     }
 )
 
 STEP_REAUTH_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_EMAIL): str,
+        vol.Required(CONF_EMAIL): EMAIL_SELECTOR,
         vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
     }
 )
