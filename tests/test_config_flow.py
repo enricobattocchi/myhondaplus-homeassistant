@@ -3,9 +3,14 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.helpers.selector import TextSelector, TextSelectorType
 from pymyhondaplus.api import HondaAuthError
 
 from custom_components.myhondaplus.config_flow import (
+    STEP_REAUTH_SCHEMA,
+    STEP_USER_DATA_SCHEMA,
+    STEP_VERIFY_DATA_SCHEMA,
     MyHondaPlusConfigFlow,
     MyHondaPlusOptionsFlow,
     _reconcile_vehicles,
@@ -25,6 +30,7 @@ from custom_components.myhondaplus.const import (
 from .conftest import MOCK_VEHICLE_NAME, MOCK_VIN
 
 MOCK_TOKENS = {"access_token": "fake-access", "refresh_token": "fake-refresh"}
+MOCK_DEVICE_KEY = MagicMock(pem_bytes=b"MOCK-PEM")
 MOCK_USER_INFO = {
     "personalId": "12345",
     "vehiclesInfo": [
@@ -90,6 +96,7 @@ class TestAsyncStepUser:
     async def test_happy_path_single_vehicle(self, flow):
         """Login succeeds, one vehicle found → creates entry with vehicles list."""
         flow.hass.async_add_executor_job.side_effect = [
+            MOCK_DEVICE_KEY,  # DeviceKey
             MOCK_TOKENS,  # login
             MOCK_USER_INFO,  # get_user_info (vehicles + personalId)
         ]
@@ -138,6 +145,7 @@ class TestAsyncStepUser:
     async def test_happy_path_multi_vehicle(self, flow):
         """Login succeeds, multiple vehicles → creates entry with all vehicles."""
         flow.hass.async_add_executor_job.side_effect = [
+            MOCK_DEVICE_KEY,  # DeviceKey
             MOCK_TOKENS,  # login
             MOCK_USER_INFO_MULTI,  # get_user_info
         ]
@@ -175,9 +183,10 @@ class TestAsyncStepUser:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                401, "invalid-credentials"
-            )
+            flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
+                HondaAuthError(401, "invalid-credentials"),
+            ]
             await flow.async_step_user(
                 {
                     "email": "test@test.com",
@@ -198,9 +207,10 @@ class TestAsyncStepUser:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                401, "locked-account"
-            )
+            flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
+                HondaAuthError(401, "locked-account"),
+            ]
             await flow.async_step_user(
                 {
                     "email": "test@test.com",
@@ -226,6 +236,7 @@ class TestAsyncStepUser:
             mock_auth_cls.return_value = mock_auth
 
             flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
                 HondaAuthError(401, "device-authenticator-not-registered"),
                 None,  # reset_device_authenticator
             ]
@@ -253,6 +264,7 @@ class TestAsyncStepUser:
             mock_auth_cls.return_value = mock_auth
 
             flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
                 HondaAuthError(401, "device-authenticator-not-registered"),
                 HondaAuthError(401, "reset failed"),
             ]
@@ -274,9 +286,10 @@ class TestAsyncStepUser:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                500, "something-else"
-            )
+            flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
+                HondaAuthError(500, "something-else"),
+            ]
             await flow.async_step_user(
                 {
                     "email": "test@test.com",
@@ -296,7 +309,10 @@ class TestAsyncStepUser:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            flow.hass.async_add_executor_job.side_effect = Exception("unexpected")
+            flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # DeviceKey
+                Exception("unexpected"),
+            ]
             await flow.async_step_user(
                 {
                     "email": "test@test.com",
@@ -308,6 +324,40 @@ class TestAsyncStepUser:
 
         errors = flow.async_show_form.call_args[1]["errors"]
         assert errors["base"] == "cannot_connect"
+
+    @pytest.mark.asyncio
+    async def test_device_key_created_in_executor(self, flow):
+        """The RSA key is generated off the event loop, before the flow stores the input."""
+        seen_during_key_job = []
+        results = iter([MOCK_DEVICE_KEY, HondaAuthError(401, "invalid-credentials")])
+
+        async def executor(func, *args):
+            if not seen_during_key_job:
+                seen_during_key_job.append((flow._email, flow._password))
+            result = next(results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        flow.hass.async_add_executor_job.side_effect = executor
+        with (
+            patch("custom_components.myhondaplus.config_flow.DeviceKey") as mock_key_cls,
+            patch("custom_components.myhondaplus.config_flow.HondaAuth") as mock_auth_cls,
+        ):
+            await flow.async_step_user(
+                {"email": "test@test.com", "password": "pass"}
+            )
+
+        mock_key_cls.assert_not_called()
+        first_job = flow.hass.async_add_executor_job.call_args_list[0]
+        assert first_job.args == (mock_key_cls,)
+        # A concurrent submission can't swap the credentials during the key job.
+        assert seen_during_key_job == [(None, None)]
+        assert flow.hass.async_add_executor_job.call_args_list[1].args[1:] == (
+            "test@test.com",
+            "pass",
+        )
+        mock_auth_cls.assert_called_once_with(device_key=MOCK_DEVICE_KEY)
 
 
 class TestAsyncStepVerify:
@@ -500,6 +550,7 @@ class TestReauthFlow:
             mock_api = MagicMock()
             mock_api_cls.return_value = mock_api
             reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
                 MOCK_TOKENS,  # login
                 MOCK_USER_INFO,  # get_user_info (for reconciliation)
             ]
@@ -560,10 +611,15 @@ class TestReauthFlow:
             patch("custom_components.myhondaplus.config_flow.HondaAPI"),
         ):
             mock_auth_cls.extract_user_id.return_value = "fake-user-id"
-            reauth_flow.hass.async_add_executor_job.side_effect = [
-                MOCK_TOKENS,
-                MOCK_USER_INFO,
-            ]
+            results = iter([MOCK_TOKENS, MOCK_USER_INFO])
+
+            async def executor(func, *args):
+                # Run the key job itself, so DeviceKey is called as in HA.
+                if func == reauth_flow._stored_device_key:
+                    return func(*args)
+                return next(results)
+
+            reauth_flow.hass.async_add_executor_job.side_effect = executor
 
             await reauth_flow.async_step_reauth_confirm(
                 {"email": "test@test.com", "password": "newpass"}
@@ -584,9 +640,10 @@ class TestReauthFlow:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            reauth_flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                401, "invalid-credentials"
-            )
+            reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
+                HondaAuthError(401, "invalid-credentials"),
+            ]
             await reauth_flow.async_step_reauth_confirm(
                 {
                     "email": "test@test.com",
@@ -611,6 +668,7 @@ class TestReauthFlow:
             mock_auth = MagicMock()
             mock_auth_cls.return_value = mock_auth
             reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
                 HondaAuthError(401, "device-authenticator-not-registered"),
                 None,
             ]
@@ -638,6 +696,7 @@ class TestReauthFlow:
             mock_auth = MagicMock()
             mock_auth_cls.return_value = mock_auth
             reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
                 HondaAuthError(401, "device-authenticator-not-registered"),
                 HondaAuthError(401, "reset failed"),
             ]
@@ -661,9 +720,10 @@ class TestReauthFlow:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            reauth_flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                401, "locked-account"
-            )
+            reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
+                HondaAuthError(401, "locked-account"),
+            ]
             await reauth_flow.async_step_reauth_confirm(
                 {
                     "email": "test@test.com",
@@ -685,9 +745,10 @@ class TestReauthFlow:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            reauth_flow.hass.async_add_executor_job.side_effect = HondaAuthError(
-                500, "something-else"
-            )
+            reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
+                HondaAuthError(500, "something-else"),
+            ]
             await reauth_flow.async_step_reauth_confirm(
                 {
                     "email": "test@test.com",
@@ -707,9 +768,10 @@ class TestReauthFlow:
             patch("custom_components.myhondaplus.config_flow.DeviceKey"),
             patch("custom_components.myhondaplus.config_flow.HondaAuth"),
         ):
-            reauth_flow.hass.async_add_executor_job.side_effect = Exception(
-                "unexpected"
-            )
+            reauth_flow.hass.async_add_executor_job.side_effect = [
+                MOCK_DEVICE_KEY,  # _stored_device_key
+                Exception("unexpected"),
+            ]
             await reauth_flow.async_step_reauth_confirm(
                 {
                     "email": "test@test.com",
@@ -719,6 +781,45 @@ class TestReauthFlow:
 
         errors = reauth_flow.async_show_form.call_args[1]["errors"]
         assert errors["base"] == "cannot_connect"
+
+    @pytest.mark.asyncio
+    async def test_reauth_device_key_loaded_in_executor(self, reauth_flow):
+        """Reauth loads or generates the device key off the event loop."""
+        entry = reauth_flow.hass.config_entries.async_get_entry.return_value
+        entry.data[CONF_DEVICE_KEY_PEM] = "STORED-PEM"
+        reauth_flow.context = {"entry_id": "test_entry"}
+        await reauth_flow.async_step_reauth({})
+        seen_during_key_job = []
+        results = iter([MOCK_DEVICE_KEY, HondaAuthError(401, "invalid-credentials")])
+
+        async def executor(func, *args):
+            if not seen_during_key_job:
+                seen_during_key_job.append((reauth_flow._email, reauth_flow._password))
+            result = next(results)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        reauth_flow.hass.async_add_executor_job.side_effect = executor
+        with (
+            patch("custom_components.myhondaplus.config_flow.DeviceKey") as mock_key_cls,
+            patch("custom_components.myhondaplus.config_flow.HondaAuth") as mock_auth_cls,
+        ):
+            await reauth_flow.async_step_reauth_confirm(
+                {"email": "test@test.com", "password": "pass"}
+            )
+
+        mock_key_cls.assert_not_called()
+        first_job = reauth_flow.hass.async_add_executor_job.call_args_list[0]
+        # The PEM is read on the event loop; the job only gets the string.
+        assert first_job.args == (reauth_flow._stored_device_key, "STORED-PEM")
+        # A concurrent submission can't swap the credentials during the key job.
+        assert seen_during_key_job == [(None, None)]
+        assert reauth_flow.hass.async_add_executor_job.call_args_list[1].args[1:] == (
+            "test@test.com",
+            "pass",
+        )
+        mock_auth_cls.assert_called_once_with(device_key=MOCK_DEVICE_KEY)
 
 
 class TestFetchVehiclesAndCreateEntry:
@@ -903,3 +1004,21 @@ class TestReconcileVehicles:
         result = _reconcile_vehicles(existing, api)
         assert result[0][CONF_VEHICLE_NAME] == "New Name"
         assert result[0][CONF_FUEL_TYPE] == "H"
+
+
+@pytest.mark.parametrize(
+    ("schema", "field", "text_type"),
+    [
+        (STEP_USER_DATA_SCHEMA, CONF_EMAIL, TextSelectorType.EMAIL),
+        (STEP_USER_DATA_SCHEMA, CONF_PASSWORD, TextSelectorType.PASSWORD),
+        (STEP_REAUTH_SCHEMA, CONF_EMAIL, TextSelectorType.EMAIL),
+        (STEP_REAUTH_SCHEMA, CONF_PASSWORD, TextSelectorType.PASSWORD),
+        (STEP_VERIFY_DATA_SCHEMA, "verification_link", TextSelectorType.URL),
+    ],
+    ids=["user-email", "user-password", "reauth-email", "reauth-password", "verify-link"],
+)
+def test_text_fields_use_typed_selectors(schema, field, text_type):
+    """Text fields use typed selectors; the password one masks the input."""
+    validator = next(v for k, v in schema.schema.items() if k == field)
+    assert isinstance(validator, TextSelector)
+    assert validator.config["type"] == text_type

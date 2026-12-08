@@ -3,6 +3,11 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_SCAN_INTERVAL
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from pymyhondaplus.api import HondaAPI, HondaAPIError, HondaAuthError
 from pymyhondaplus.auth import DeviceKey, HondaAuth
 
@@ -25,10 +30,14 @@ from .const import (
 )
 from .entry_options import get_entry_value
 
+EMAIL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL))
+PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+URL_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_EMAIL): str,
-        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_EMAIL): EMAIL_SELECTOR,
+        vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
         vol.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): int,
         vol.Optional(
             CONF_CAR_REFRESH_INTERVAL, default=DEFAULT_CAR_REFRESH_INTERVAL
@@ -38,14 +47,14 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 
 STEP_VERIFY_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required("verification_link"): str,
+        vol.Required("verification_link"): URL_SELECTOR,
     }
 )
 
 STEP_REAUTH_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_EMAIL): str,
-        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_EMAIL): EMAIL_SELECTOR,
+        vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
     }
 )
 
@@ -106,6 +115,10 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
+            # Generating a 2048-bit RSA key takes long enough to block the loop.
+            # Store the submitted values only after the await, so a concurrent
+            # submission can't swap them before the login below.
+            device_key = await self.hass.async_add_executor_job(DeviceKey)
             self._email = user_input[CONF_EMAIL]
             self._password = user_input[CONF_PASSWORD]
             self._scan_interval = user_input.get(
@@ -114,9 +127,8 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._car_refresh_interval = user_input.get(
                 CONF_CAR_REFRESH_INTERVAL, DEFAULT_CAR_REFRESH_INTERVAL
             )
-
-            self._device_key = DeviceKey()
-            self._auth = HondaAuth(device_key=self._device_key)
+            self._device_key = device_key
+            self._auth = HondaAuth(device_key=device_key)
 
             try:
                 self._tokens = await self.hass.async_add_executor_job(
@@ -171,10 +183,20 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle reauth confirmation."""
         errors = {}
         if user_input is not None:
+            pem = (
+                self._reauth_entry.data.get(CONF_DEVICE_KEY_PEM)
+                if self._reauth_entry
+                else None
+            )
+            # Store the submitted values only after the await, so a concurrent
+            # submission can't swap them before the login below.
+            device_key = await self.hass.async_add_executor_job(
+                self._stored_device_key, pem
+            )
             self._email = user_input[CONF_EMAIL]
             self._password = user_input[CONF_PASSWORD]
-            self._device_key = self._stored_device_key()
-            self._auth = HondaAuth(device_key=self._device_key)
+            self._device_key = device_key
+            self._auth = HondaAuth(device_key=device_key)
 
             try:
                 self._tokens = await self.hass.async_add_executor_job(
@@ -229,12 +251,14 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    def _stored_device_key(self) -> DeviceKey:
+    @staticmethod
+    def _stored_device_key(pem: str | None) -> DeviceKey:
         """Return the entry's device key, so reauth doesn't need device verification.
 
         Create a new key only when the entry has none or it can't be loaded.
+        Run it in the executor: loading or generating the key blocks. Read
+        the PEM from the entry beforehand, on the event loop.
         """
-        pem = self._reauth_entry.data.get(CONF_DEVICE_KEY_PEM) if self._reauth_entry else None
         if pem:
             try:
                 return DeviceKey(pem_data=pem.encode())
