@@ -181,8 +181,13 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._email = user_input[CONF_EMAIL]
             self._password = user_input[CONF_PASSWORD]
+            pem = (
+                self._reauth_entry.data.get(CONF_DEVICE_KEY_PEM)
+                if self._reauth_entry
+                else None
+            )
             self._device_key = await self.hass.async_add_executor_job(
-                self._stored_device_key
+                self._stored_device_key, pem
             )
             self._auth = HondaAuth(device_key=self._device_key)
 
@@ -239,13 +244,14 @@ class MyHondaPlusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    def _stored_device_key(self) -> DeviceKey:
+    @staticmethod
+    def _stored_device_key(pem: str | None) -> DeviceKey:
         """Return the entry's device key, so reauth doesn't need device verification.
 
         Create a new key only when the entry has none or it can't be loaded.
-        Run it in the executor: loading or generating the key blocks.
+        Run it in the executor: loading or generating the key blocks. Read
+        the PEM from the entry beforehand, on the event loop.
         """
-        pem = self._reauth_entry.data.get(CONF_DEVICE_KEY_PEM) if self._reauth_entry else None
         if pem:
             try:
                 return DeviceKey(pem_data=pem.encode())

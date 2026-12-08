@@ -770,6 +770,8 @@ class TestReauthFlow:
     @pytest.mark.asyncio
     async def test_reauth_device_key_loaded_in_executor(self, reauth_flow):
         """Reauth loads or generates the device key off the event loop."""
+        entry = reauth_flow.hass.config_entries.async_get_entry.return_value
+        entry.data[CONF_DEVICE_KEY_PEM] = "STORED-PEM"
         reauth_flow.context = {"entry_id": "test_entry"}
         await reauth_flow.async_step_reauth({})
         reauth_flow.hass.async_add_executor_job.side_effect = [
@@ -786,7 +788,8 @@ class TestReauthFlow:
 
         mock_key_cls.assert_not_called()
         first_job = reauth_flow.hass.async_add_executor_job.call_args_list[0]
-        assert first_job.args == (reauth_flow._stored_device_key,)
+        # The PEM is read on the event loop; the job only gets the string.
+        assert first_job.args == (reauth_flow._stored_device_key, "STORED-PEM")
         mock_auth_cls.assert_called_once_with(device_key=MOCK_DEVICE_KEY)
 
 
