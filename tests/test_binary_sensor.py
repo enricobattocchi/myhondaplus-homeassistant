@@ -160,7 +160,8 @@ def test_moved_booleans_are_no_longer_sensors():
 def test_moved_boolean_translations():
     component = Path(__file__).parent.parent / "custom_components/myhondaplus"
     locales = sorted((component / "translations").glob("*.json"))
-    assert len(locales) == 13
+    core_locales = set("cs da de en es fr hu it nl no pl sk sv".split())
+    assert core_locales <= {p.stem for p in locales}
     for path in [component / "strings.json", *locales]:
         entity = json.loads(path.read_text())["entity"]
         for key in ("climate_active", "climate_defrost", "doors_locked"):

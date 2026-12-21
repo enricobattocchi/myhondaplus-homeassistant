@@ -96,7 +96,9 @@ Installation parameters summary:
 
 ## Translations
 
-The integration is fully translated in all Honda Connect Europe languages: Czech, Danish, Dutch, English, French, Galician, German, Hungarian, Italian, Norwegian, Polish, Slovak, Spanish, and Swedish.
+The integration is fully translated in all Honda Connect Europe languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Norwegian, Polish, Slovak, Spanish, and Swedish.
+
+Community translations, kept up to date by contributors: Galician. Recently added text can show in English until someone translates it. To help, see [Translations](CONTRIBUTING.md#translations).
 
 ## Entities
 

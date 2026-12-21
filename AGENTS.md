@@ -39,7 +39,7 @@ If a task feels like it crosses boundaries, default to "the library owns the API
 
 | Task | Files |
 |---|---|
-| Add a new entity / sensor / button | platform module under `custom_components/myhondaplus/` (`binary_sensor.py` / `button.py` / `device_tracker.py` / `lock.py` / `number.py` / `select.py` / `sensor.py` / `switch.py`); shared helpers in `entity.py`; user-visible labels in `strings.json`; translations in `custom_components/myhondaplus/translations/<lang>.json` for all 13 locales; tests in `tests/` (95% coverage gate) |
+| Add a new entity / sensor / button | platform module under `custom_components/myhondaplus/` (`binary_sensor.py` / `button.py` / `device_tracker.py` / `lock.py` / `number.py` / `select.py` / `sensor.py` / `switch.py`); shared helpers in `entity.py`; user-visible labels in `strings.json`; translations in `custom_components/myhondaplus/translations/<lang>.json` for the 13 core locales (community locales may lag); tests in `tests/` (95% coverage gate) |
 | Add a new service | register in `custom_components/myhondaplus/__init__.py`; schema in `services.yaml`; descriptions under `services` in `strings.json`; translations; tests |
 | Config-flow change | `custom_components/myhondaplus/config_flow.py`; labels under `config.step` in `strings.json`; translations |
 | New translated string paired with a library string | `strings.json` + `translations/<lang>.json`; if it pairs with a `pymyhondaplus.translations.TRANSLATIONS` key, run `tests/test_translation_drift.py` and move the pair into `ENFORCED_OVERLAPS` (or out of `_KNOWN_DRIFT`) when wording converges |
@@ -93,7 +93,7 @@ Only escalate to "user must take action" when the code genuinely cannot fix the 
 - The library returns coordinates as floats — no conversion in the integration.
 - `_log_unavailable_once` / `_log_recovered_once` exist for a reason; don't add ad-hoc logging that re-spams.
 - Optimistic updates mutate `coordinator.data` before the API confirms; revert on failure.
-- All 13 locale files must stay current — auditing them is a blocking pre-tag step.
+- The 13 core locale files must stay current; auditing them is a blocking pre-tag step. Community locales (for example `gl`) may lag: missing keys fall back to English, and they never block a release.
 
 ## 7. Gates and local commands
 

@@ -47,7 +47,7 @@ This is a Home Assistant custom integration for Honda vehicles, distributed via 
 - **Entity base**: All entities extend `MyHondaPlusEntity` in `entity.py` — provides `device_info`, `unique_id`, scheduled refresh helpers.
 - **Platforms**: `binary_sensor`, `button`, `device_tracker`, `lock`, `number`, `select`, `sensor`, `switch`.
 - **Services**: `set_charge_schedule`, `set_climate_schedule`, `climate_on` registered in `__init__.py`.
-- **Translations**: `strings.json` is the source of truth. 13 language files in `translations/`. Timeout notification strings live under the `exceptions` key (not `notifications` — hassfest rejects that).
+- **Translations**: `strings.json` is the source of truth. `translations/` holds the 13 core languages plus community languages (see [Translations](#translations)). Timeout notification strings live under the `exceptions` key (not `notifications` — hassfest rejects that).
 - **Config flow**: email/password login with device verification link, reauth on 401, options flow for intervals.
 
 ### Library coupling
@@ -87,6 +87,10 @@ When updating a translation on either side, run the drift test. If a key crosses
 ## Translations
 
 Translation files live in `custom_components/myhondaplus/translations/` and are named by ISO 639-1 language code (e.g. `en.json`, `fr.json`, `de.json`). The reference file is [`translations/en.json`](custom_components/myhondaplus/translations/en.json).
+
+### Core and community languages
+
+The 13 Honda Connect Europe languages (cs, da, de, en, es, fr, hu, it, nl, no, pl, sk, sv) are core languages: every release ships them complete. Any other language is a community language: it is welcome, and contributors keep it up to date. When the integration adds or changes a string, a community language can miss it until someone updates the file. Home Assistant shows the English text for any key the file lacks.
 
 ### Via GitHub Issue (easiest)
 
