@@ -98,6 +98,8 @@ Installation parameters summary:
 
 The integration is fully translated in all Honda Connect Europe languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Norwegian, Polish, Slovak, Spanish, and Swedish.
 
+Community translations, kept up to date by contributors: Galician. Recently added text can show in English until someone translates it. To help, see [Translations](CONTRIBUTING.md#translations).
+
 ## Entities
 
 Entities are filtered based on the vehicle's capabilities — only features the vehicle actually supports are created (e.g., no EV charging entities on petrol cars, no climate controls if remote climate is not available). Honda's UI configuration hints are also respected (e.g., hiding window status or interior temperature where applicable).
